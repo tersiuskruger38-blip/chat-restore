@@ -84,6 +84,32 @@ export async function getMessages(chatId) {
   );
 }
 
+export async function getMessagesPaginated(chatId, limit = 200, offset = 0) {
+  const database = await getDatabase();
+  return database.getAllAsync(
+    'SELECT * FROM messages WHERE chat_id = ? ORDER BY id DESC LIMIT ? OFFSET ?',
+    [chatId, limit, offset]
+  );
+}
+
+export async function getMessageCount(chatId) {
+  const database = await getDatabase();
+  const row = await database.getFirstAsync(
+    'SELECT COUNT(*) as count FROM messages WHERE chat_id = ?',
+    [chatId]
+  );
+  return row.count;
+}
+
+export async function getChatIsGroup(chatId) {
+  const database = await getDatabase();
+  const row = await database.getFirstAsync(
+    'SELECT COUNT(DISTINCT author) as authors FROM messages WHERE chat_id = ? AND author IS NOT NULL AND is_system = 0',
+    [chatId]
+  );
+  return row.authors > 2;
+}
+
 export async function searchMessages(chatId, query) {
   const database = await getDatabase();
   return database.getAllAsync(

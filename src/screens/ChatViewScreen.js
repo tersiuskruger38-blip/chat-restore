@@ -1,6 +1,7 @@
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useRef, useMemo } from 'react';
 import {
   View, FlatList, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,8 +10,10 @@ import MediaBubble from '../components/MediaBubble';
 import VoiceNoteBubble from '../components/VoiceNoteBubble';
 import DateSeparator from '../components/DateSeparator';
 import SystemMessage from '../components/SystemMessage';
-import { getMessages, searchMessages } from '../database/db';
-import { colors, spacing } from '../theme';
+import { getMessagesPaginated, getChatIsGroup, searchMessages } from '../database/db';
+import { colors } from '../theme';
+
+const PAGE_SIZE = 200;
 
 function buildListData(messages) {
   const items = [];
@@ -18,7 +21,7 @@ function buildListData(messages) {
   for (const msg of messages) {
     const msgDate = new Date(msg.date).toDateString();
     if (msgDate !== lastDate) {
-      items.push({ type: 'date', date: msg.date, id: `sep-${msgDate}` });
+      items.push({ type: 'date', date: msg.date, id: `sep-${msgDate}-${msg.id}` });
       lastDate = msgDate;
     }
     if (msg.is_system) {
@@ -35,21 +38,35 @@ function buildListData(messages) {
 }
 
 export default function ChatViewScreen({ route, navigation }) {
-  const { chatId, contactName } = route.params;
+  const { chatId } = route.params;
   const [data, setData] = useState([]);
+  const [isGroup, setIsGroup] = useState(false);
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
+  const [isSearching, setIsSearching] = useState(false);
+  const offsetRef = useRef(0);
   const flatListRef = useRef(null);
+  const searchTimerRef = useRef(null);
 
-  const loadMessages = useCallback(async () => {
-    const msgs = await getMessages(chatId);
-    setData(buildListData(msgs).reverse());
+  const loadInitial = useCallback(async () => {
+    offsetRef.current = 0;
+    const [msgs, group] = await Promise.all([
+      getMessagesPaginated(chatId, PAGE_SIZE, 0),
+      getChatIsGroup(chatId),
+    ]);
+    setIsGroup(group);
+    // msgs are in DESC order from DB, keep them that way for inverted FlatList
+    setData(buildListData(msgs));
+    setHasMore(msgs.length === PAGE_SIZE);
+    offsetRef.current = msgs.length;
   }, [chatId]);
 
   useFocusEffect(
     useCallback(() => {
-      loadMessages();
-    }, [loadMessages])
+      if (!isSearching) loadInitial();
+    }, [loadInitial, isSearching])
   );
 
   React.useLayoutEffect(() => {
@@ -62,21 +79,37 @@ export default function ChatViewScreen({ route, navigation }) {
     });
   }, [navigation]);
 
-  async function handleSearch(query) {
-    setSearchQuery(query);
-    if (!query.trim()) {
-      loadMessages();
-      return;
+  async function loadMore() {
+    if (loadingMore || !hasMore || isSearching) return;
+    setLoadingMore(true);
+    const msgs = await getMessagesPaginated(chatId, PAGE_SIZE, offsetRef.current);
+    if (msgs.length < PAGE_SIZE) setHasMore(false);
+    if (msgs.length > 0) {
+      setData(prev => [...prev, ...buildListData(msgs)]);
+      offsetRef.current += msgs.length;
     }
-    const results = await searchMessages(chatId, query);
-    setData(buildListData(results).reverse());
+    setLoadingMore(false);
   }
 
-  // Determine if we should show author (for group chats - multiple senders)
-  const uniqueAuthors = new Set(data.filter(d => d.type === 'message' && d.author).map(d => d.author));
-  const isGroup = uniqueAuthors.size > 2;
+  function handleSearch(query) {
+    setSearchQuery(query);
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
 
-  function renderItem({ item }) {
+    if (!query.trim()) {
+      setIsSearching(false);
+      loadInitial();
+      return;
+    }
+
+    setIsSearching(true);
+    searchTimerRef.current = setTimeout(async () => {
+      const results = await searchMessages(chatId, query);
+      setData(buildListData(results.reverse()));
+      setHasMore(false);
+    }, 300);
+  }
+
+  const renderItem = useCallback(({ item }) => {
     switch (item.type) {
       case 'date':
         return <DateSeparator date={item.date} />;
@@ -113,7 +146,15 @@ export default function ChatViewScreen({ route, navigation }) {
       default:
         return null;
     }
-  }
+  }, [isGroup]);
+
+  const ListFooter = useMemo(() => (
+    loadingMore ? (
+      <View style={styles.loadingMore}>
+        <ActivityIndicator size="small" color={colors.headerDark} />
+      </View>
+    ) : null
+  ), [loadingMore]);
 
   return (
     <KeyboardAvoidingView
@@ -148,7 +189,11 @@ export default function ChatViewScreen({ route, navigation }) {
         inverted
         initialNumToRender={30}
         maxToRenderPerBatch={20}
-        windowSize={15}
+        windowSize={11}
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.5}
+        ListFooterComponent={ListFooter}
+        removeClippedSubviews
       />
     </KeyboardAvoidingView>
   );
@@ -158,6 +203,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.chatBackground },
   list: { flex: 1 },
   listContent: { paddingVertical: 8 },
+  loadingMore: { padding: 16, alignItems: 'center' },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
