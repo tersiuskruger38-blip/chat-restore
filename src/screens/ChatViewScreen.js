@@ -43,7 +43,7 @@ export default function ChatViewScreen({ route, navigation }) {
 
   const loadMessages = useCallback(async () => {
     const msgs = await getMessages(chatId);
-    setData(buildListData(msgs));
+    setData(buildListData(msgs).reverse());
   }, [chatId]);
 
   useFocusEffect(
@@ -69,7 +69,7 @@ export default function ChatViewScreen({ route, navigation }) {
       return;
     }
     const results = await searchMessages(chatId, query);
-    setData(buildListData(results));
+    setData(buildListData(results).reverse());
   }
 
   // Determine if we should show author (for group chats - multiple senders)
@@ -145,6 +145,7 @@ export default function ChatViewScreen({ route, navigation }) {
         renderItem={renderItem}
         style={styles.list}
         contentContainerStyle={styles.listContent}
+        inverted
         initialNumToRender={30}
         maxToRenderPerBatch={20}
         windowSize={15}
