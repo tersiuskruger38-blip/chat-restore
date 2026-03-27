@@ -145,11 +145,6 @@ export default function ChatViewScreen({ route, navigation }) {
         renderItem={renderItem}
         style={styles.list}
         contentContainerStyle={styles.listContent}
-        onContentSizeChange={() => {
-          if (!searchQuery) {
-            flatListRef.current?.scrollToEnd({ animated: false });
-          }
-        }}
         initialNumToRender={30}
         maxToRenderPerBatch={20}
         windowSize={15}
