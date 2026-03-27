@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "chat-restore",
+    "name": "ChatRestore",
     "slug": "chat-restore",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -9,21 +9,39 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#075E54"
     },
     "ios": {
       "supportsTablet": true
     },
     "android": {
+      "package": "com.chatrestore.app",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#075E54",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
+      },
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      "expo-sqlite",
+      "expo-audio",
+      "expo-video"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "460f6576-7677-4e8b-afeb-2119bb0c6ede"
+      }
+    },
+    "owner": "tersiusk"
   }
 }
