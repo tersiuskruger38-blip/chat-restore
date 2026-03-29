@@ -1,12 +1,12 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 
-const AVATAR_COLORS = [
-  '#25D366', '#128C7E', '#075E54', '#34B7F1',
-  '#E91E63', '#9C27B0', '#673AB7', '#FF9800',
+export const AVATAR_COLORS = [
+  '#00A884', '#53BDEB', '#FF7B67', '#FFB03A',
+  '#D65CDB', '#FD4D7B', '#7B91F5', '#E47F6A',
 ];
 
-function hashName(name) {
+export function hashName(name) {
   let hash = 0;
   for (let i = 0; i < name.length; i++) {
     hash = name.charCodeAt(i) + ((hash << 5) - hash);

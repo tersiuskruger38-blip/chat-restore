@@ -1,6 +1,35 @@
 import { parseString } from 'whatsapp-chat-parser';
+import { NativeModules, Platform } from 'react-native';
 
-const MEDIA_REGEX = /^(.+\.(jpg|jpeg|png|gif|webp|opus|ogg|mp3|m4a|aac|mp4|3gp|avi|mov|pdf|docx?|xlsx?|pptx?|txt|zip))\s*\(file attached\)\s*$/i;
+// Match media attachments across WhatsApp locales
+// English: "file attached", Dutch: "bestand bijgevoegd", German: "Datei angehängt",
+// Spanish: "archivo adjunto", Portuguese: "arquivo anexado", French: "fichier joint",
+// Italian: "file allegato", Turkish: "dosya ekli", Indonesian: "file terlampir"
+const MEDIA_REGEX = /^(.+\.(jpg|jpeg|png|gif|webp|opus|ogg|mp3|m4a|aac|mp4|3gp|avi|mov|pdf|docx?|xlsx?|pptx?|txt|zip))\s*\((?:file attached|bestand bijgevoegd|Datei angehängt|archivo adjunto|arquivo anexado|fichier joint|file allegato|dosya ekli|file terlampir)\)\s*$/i;
+
+// Match localized "media omitted" messages so they don't clutter the chat
+const MEDIA_OMITTED_REGEX = /^<(?:Media omitted|Media weggelaten|Medien ausgelassen|Multimedia omitido|Mídia oculta|Médias omis|Media omessi)>$/i;
+
+function getDeviceLocale() {
+  try {
+    if (Platform.OS === 'android') {
+      return NativeModules.I18nManager?.localeIdentifier || 'en';
+    }
+    return NativeModules.SettingsManager?.settings?.AppleLocale ||
+           NativeModules.SettingsManager?.settings?.AppleLanguages?.[0] || 'en';
+  } catch {
+    return 'en';
+  }
+}
+
+// Locales where day comes before month (most of the world except US)
+const MONTH_FIRST_LOCALES = new Set(['en_US', 'en-US']);
+
+function detectDaysFirst() {
+  const locale = getDeviceLocale();
+  // US uses MM/DD, nearly everyone else uses DD/MM
+  return !MONTH_FIRST_LOCALES.has(locale);
+}
 
 const MEDIA_TYPE_MAP = {
   jpg: 'image', jpeg: 'image', png: 'image', gif: 'image', webp: 'image',
@@ -11,8 +40,18 @@ const MEDIA_TYPE_MAP = {
   txt: 'document', zip: 'document',
 };
 
+// Strip Unicode directional marks (LTR, RTL, etc.) that WhatsApp inserts
+function cleanUnicode(str) {
+  return str.replace(/[\u200e\u200f\u200b\u200c\u200d\u2066\u2067\u2068\u2069\ufeff]/g, '');
+}
+
 export function detectMedia(messageText) {
-  const match = messageText.match(MEDIA_REGEX);
+  const cleaned = cleanUnicode(messageText.trim());
+
+  // Check for localized "media omitted" — no file to attach
+  if (MEDIA_OMITTED_REGEX.test(cleaned)) return null;
+
+  const match = cleaned.match(MEDIA_REGEX);
   if (!match) return null;
   const filename = match[1].trim();
   const ext = match[2].toLowerCase();
@@ -24,10 +63,16 @@ export function detectMedia(messageText) {
 
 export async function parseChat(rawText) {
   let messages;
+  const daysFirst = detectDaysFirst();
   try {
-    messages = await parseString(rawText);
+    messages = await parseString(rawText, { daysFirst });
   } catch (err) {
-    throw new Error('Could not parse this file. Make sure it is a valid WhatsApp chat export.');
+    // Retry with opposite date order assumption
+    try {
+      messages = await parseString(rawText, { daysFirst: !daysFirst });
+    } catch {
+      throw new Error('Could not parse this file. Make sure it is a valid WhatsApp chat export.');
+    }
   }
 
   if (!messages || messages.length === 0) {
@@ -49,16 +94,19 @@ export async function parseChat(rawText) {
 }
 
 export function processMessages(messages, myName, mediaFiles) {
-  return messages.map(msg => {
+  const referencedMedia = new Set();
+  const processed = messages.map(msg => {
     const media = msg.message ? detectMedia(msg.message) : null;
     let mediaPath = null;
-    let mediaType = null;
+    let mediaType = media ? media.mediaType : null;
 
-    if (media && mediaFiles) {
-      const found = mediaFiles[media.filename];
-      if (found) {
-        mediaPath = found;
-        mediaType = media.mediaType;
+    if (media) {
+      referencedMedia.add(media.filename);
+      if (mediaFiles) {
+        const found = mediaFiles[media.filename];
+        if (found) {
+          mediaPath = found;
+        }
       }
     }
 
@@ -70,6 +118,8 @@ export function processMessages(messages, myName, mediaFiles) {
       isSystem: msg.author === null,
       mediaType,
       mediaPath,
+      mediaFilename: media?.filename || null,
     };
   });
+  return { processed, referencedMedia };
 }

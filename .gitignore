@@ -36,6 +36,19 @@ yarn-error.*
 # typescript
 *.tsbuildinfo
 
+# test data
+test-chat*.txt
+
+# Windows Zone.Identifier files
+*:Zone.Identifier
+
 # generated native folders
 /ios
 /android
+
+# Release keystore and signing credentials
+*.keystore
+*.jks
+play-store-key.json
+local.properties
+**/android/build/
